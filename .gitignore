@@ -6,3 +6,7 @@ dist/
 .DS_Store
 coverage/
 *.tsbuildinfo
+# Cloudflare wrangler generated files (not for version control)
+.wrangler/
+worker-configuration.d.ts
+.wrangler/cache

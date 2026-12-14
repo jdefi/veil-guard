@@ -12,10 +12,9 @@ name: Deploy SnapDeploy (T3 bridge)
 #    on a free public repo.
 
 on:
-  workflow_dispatch:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: deploy-snapdeploy
