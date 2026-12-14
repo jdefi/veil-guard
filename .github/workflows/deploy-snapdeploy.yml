@@ -2,10 +2,10 @@ name: Deploy SnapDeploy (T3 bridge)
 
 # Free-tier safety (SnapDeploy free: 5 deploys / 12h, max 10/day; failed
 # attempts count):
-# 1. Only manual (workflow_dispatch) or tag pushes trigger a deploy — ordinary
-#    commits never consume the deploy budget.
+# 1. Auto-deploys on push to main, but SEE guard #2 — when the cap is hit the
+#    deploy is skipped (git push still succeeds). Do not spam pushes.
 # 2. Before triggering, we GET /api/mobile/deploy-cap and skip when
-#    remaining == 0, so a burst of manual runs can't burn failed attempts.
+#    remaining == 0, so a burst of runs can't burn failed attempts.
 # 3. Idempotency-Key = git SHA: re-runs of the same commit reuse the original
 #    deployment and consume no extra unit.
 # 4. GitHub Actions minutes: the job is two curl calls — seconds of runner time

@@ -1,7 +1,4 @@
 import { createServer, IncomingMessage, ServerResponse } from 'http';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import {
   guardedCall,
   generateDelegatedLink,
@@ -13,9 +10,10 @@ import {
 } from './guardrail.js';
 
 const PORT = Number(process.env.PORT ?? 3000);
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const PUBLIC_DIR = path.join(__dirname, 'public');
+// Public frontend lives ONLY on the Cloudflare Worker (static assets in
+// worker/public/). This SnapDeploy container is the stateless T3-SDK
+// bridge API only — it must not serve its own copy of the UI.
+const FRONTEND_URL = process.env.FRONTEND_URL ?? 'https://veil.nobtx-io.workers.dev/';
 
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve) => {
@@ -40,18 +38,16 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
   const pathName = url.pathname;
 
   try {
-    // Serve frontend
-    if (req.method === 'GET' && pathName === '/') {
-      const html = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf-8');
-      res.writeHead(200, { 'Content-Type': 'text/html' });
-      res.end(html);
-      return;
-    }
-
-    if (req.method === 'GET' && pathName === '/guard.js') {
-      const js = fs.readFileSync(path.join(PUBLIC_DIR, 'guard.js'), 'utf-8');
-      res.writeHead(200, { 'Content-Type': 'application/javascript' });
-      res.end(js);
+    // API-only bridge: root/health describe the bridge and point at the
+    // Worker-hosted frontend (also used for SnapDeploy health checks).
+    if (req.method === 'GET' && (pathName === '/' || pathName === '/health')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        service: 'veil-guard-t3-bridge',
+        status: 'ok',
+        frontend: FRONTEND_URL,
+        endpoints: ['POST /vault', 'GET /vault', 'POST /guard', 'POST /share', 'GET /share/:id', 'GET /stats'],
+      }));
       return;
     }
 

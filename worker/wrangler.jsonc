@@ -13,6 +13,7 @@
     }
   ],
   "vars": {
+    "TENANT_DID": "did:t3n:95fd8b8fbe7a25ba1bf5dddcccdc077516fdccb0",
     "LLM_BASE_URL": "https://api.openai.com/v1",
     "LLM_MODEL": "gpt-4o-mini"
   }

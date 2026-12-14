@@ -6,7 +6,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "tsx src/server.ts",
-    "build": "tsc && rm -rf dist/public && cp -r src/public dist/public",
+    "build": "tsc",
     "start": "node dist/server.js"
   },
   "keywords": [],

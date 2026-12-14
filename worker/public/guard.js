@@ -87,7 +87,7 @@ async function createShare() {
       method: 'POST',
       body: JSON.stringify({ domain, credentialId: credentialId || undefined, callBudget }),
     });
-    const fullUrl = `${API}/share/${link.linkId}`;
+    const fullUrl = `${location.origin}/share/${link.linkId}`;
     document.getElementById('share-url').value = fullUrl;
     document.getElementById('share-result').style.display = 'flex';
     document.getElementById('share-note').innerHTML =

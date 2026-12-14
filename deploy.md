@@ -31,17 +31,16 @@ docker run -d -p 3000:3000 \
   veil-guard
 ```
 
-Open `http://localhost:3000` for the Guarded Agent Workspace.  
-`GET /stats` serves the traction dashboard.
+This container is API-only (T3 bridge). The public Guarded Agent Workspace
+frontend is hosted on the Cloudflare Worker: `https://veil.nobtx-io.workers.dev/`.
+`GET /` returns bridge info pointing at that Worker URL; `GET /stats` serves the
+traction dashboard API.
 
 ## Option 2: PM2
 
 ```bash
 # Build TypeScript
 npm run build
-
-# Copy static assets
-cp -r src/public dist/public
 
 # Create .env (never commit)
 cp .env.example .env
@@ -57,7 +56,6 @@ pm2 save
 
 ```bash
 npm run build
-cp -r src/public dist/public
 cp .env.example .env
 # edit .env and fill in T3_API_KEY
 npm start
@@ -67,14 +65,15 @@ npm start
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/` | Guarded Agent Workspace UI |
+| GET | `/` | Bridge info JSON (points at Worker-hosted frontend) |
+| GET | `/health` | Bridge health check |
 | POST | `/guard` | Run a guarded agent prompt |
 | POST | `/share` | Generate a delegated agent link |
 | GET | `/stats` | Traction dashboard (unique DIDs, executions, blocked) |
 
 ## DoraHacks Submission
 
-For the DoraHacks submission you need a **live deployment URL**. Deploy to any host (Railway, Render, Fly.io, DigitalOcean App Platform, etc.) using the Dockerfile above, then submit the public URL on the DoraHacks build page.
+For the DoraHacks submission you need a **live deployment URL**. Submit the Cloudflare Worker public app — https://veil.nobtx-io.workers.dev/ — which auto-deploys via GitHub Actions. The SnapDeploy container is only the Node/T3-SDK bridge backend.
 
 ## TEE Contract
 

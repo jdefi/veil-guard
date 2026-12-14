@@ -37,7 +37,7 @@ Zero-leak privacy firewall and scoped credential vault for AI agents on the Term
 
 ## Public endpoints
 
-- `GET /` — Guarded Agent Workspace UI
+- `GET /` — Worker: Guarded Agent Workspace UI · Container bridge: info JSON pointing at the Worker frontend
 - `POST /vault` / `GET /vault` — register / list vault credentials (per-credential domain allowlists)
 - `POST /guard` — run a guarded agent prompt (optional delegated `linkId`)
 - `POST /share` / `GET /share/:id` — delegated agent links (TTL + call budget)
@@ -51,7 +51,7 @@ cp .env.example .env
 npm run dev
 ```
 
-Open `http://localhost:3000` for the Guarded Agent Workspace.
+The Node bridge is API-only. Open the Worker-hosted Guarded Agent Workspace at https://veil.nobtx-io.workers.dev/ (locally: `cd worker && npm run dev`).
 
 ## Cloudflare Worker deployment
 
