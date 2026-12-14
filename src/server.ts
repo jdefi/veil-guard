@@ -42,16 +42,16 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
   try {
     // Serve frontend
     if (req.method === 'GET' && pathName === '/') {
-      res.setHeader('Content-Type', 'text/html');
-      res.writeHead(200);
-      res.end(fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf-8'));
+      const html = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf-8');
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end(html);
       return;
     }
 
     if (req.method === 'GET' && pathName === '/guard.js') {
-      res.setHeader('Content-Type', 'application/javascript');
-      res.writeHead(200);
-      res.end(fs.readFileSync(path.join(PUBLIC_DIR, 'guard.js'), 'utf-8'));
+      const js = fs.readFileSync(path.join(PUBLIC_DIR, 'guard.js'), 'utf-8');
+      res.writeHead(200, { 'Content-Type': 'application/javascript' });
+      res.end(js);
       return;
     }
 
@@ -131,12 +131,11 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
       return;
     }
 
-    res.writeHead(404);
-    res.setHeader('Content-Type', 'application/json');
+    res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'not found' }));
   } catch (err) {
-    res.writeHead(500);
-    res.setHeader('Content-Type', 'application/json');
+    if (res.headersSent) return;
+    res.writeHead(500, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'internal_error', message: err instanceof Error ? err.message : String(err) }));
   }
 });
