@@ -1,5 +1,5 @@
 {
-  "name": "veil-guard-worker",
+  "name": "veil",
   "private": true,
   "type": "module",
   "scripts": {

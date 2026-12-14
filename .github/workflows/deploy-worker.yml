@@ -29,6 +29,15 @@ jobs:
         working-directory: worker
         run: npm ci
 
+      # Canonical Worker is `veil` -> https://veil.nobtx-io.workers.dev/
+      # Fail loudly instead of ever deploying to veil-guard-worker again.
+      - name: Assert canonical Worker name is veil
+        working-directory: worker
+        run: |
+          NAME=$(grep -m1 '"name"' wrangler.jsonc | sed -E 's/.*"name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')
+          echo "Worker name in wrangler.jsonc: $NAME"
+          test "$NAME" = "veil" || { echo "::error::Worker name must be 'veil' (https://veil.nobtx-io.workers.dev/), got '$NAME'"; exit 1; }
+
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
