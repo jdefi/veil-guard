@@ -13,7 +13,7 @@ const PORT = Number(process.env.PORT ?? 3000);
 // Public frontend lives ONLY on the Cloudflare Worker (static assets in
 // worker/public/). This SnapDeploy container is the stateless T3-SDK
 // bridge API only — it must not serve its own copy of the UI.
-const FRONTEND_URL = process.env.FRONTEND_URL ?? 'https://veil.nobtx-io.workers.dev/';
+const FRONTEND_URL = process.env.FRONTEND_URL ?? 'https://veil-guard-worker.nobtx-io.workers.dev/';
 
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve) => {
