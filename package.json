@@ -1,0 +1,24 @@
+{
+  "name": "veil-guard",
+  "version": "1.0.0",
+  "description": "VeilID Guard — Zero-leak privacy firewall & scoped credential vault for AI agents on Terminal 3 Network",
+  "main": "dist/server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "tsx src/server.ts",
+    "build": "tsc && rm -rf dist/public && cp -r src/public dist/public",
+    "start": "node dist/server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@terminal3/t3n-sdk": "^5.46.0"
+  }
+}

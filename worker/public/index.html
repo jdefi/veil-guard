@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VeilID Guard — Zero-Leak Agent Firewall</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #f1f5f9; line-height: 1.6; }
+  .container { max-width: 1000px; margin: 0 auto; padding: 2rem; }
+  header { display: flex; align-items: center; gap: 1rem; margin-bottom: 2rem; padding-bottom: 1rem; border-bottom: 1px solid #334155; }
+  .logo { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.5px; background: linear-gradient(135deg, #818cf8, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .tagline { color: #94a3b8; font-size: 0.9rem; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 1.5rem; }
+  .card h2 { font-size: 1.1rem; margin-bottom: 1rem; color: #818cf8; }
+  textarea { width: 100%; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 1rem; color: #e2e8f0; font-family: monospace; font-size: 0.9rem; resize: vertical; min-height: 140px; }
+  input[type="text"], input[type="password"], select { width: 100%; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 0.75rem; color: #e2e8f0; margin-bottom: 1rem; }
+  button { background: linear-gradient(135deg, #818cf8, #6366f1); border: none; color: white; padding: 0.75rem 1.5rem; border-radius: 8px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 0.5rem; }
+  button:hover { opacity: 0.9; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .result { margin-top: 1rem; padding: 1rem; background: #0f172a; border: 1px solid #334155; border-radius: 8px; font-family: monospace; font-size: 0.85rem; white-space: pre-wrap; word-break: break-word; }
+  .result.allowed { border-left: 4px solid #22c55e; }
+  .result.blocked { border-left: 4px solid #ef4444; }
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+  .stat { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 1rem; text-align: center; }
+  .stat .value { font-size: 1.5rem; font-weight: 700; color: #818cf8; }
+  .stat .label { font-size: 0.75rem; color: #94a3b8; margin-top: 0.25rem; }
+  .share-box { margin-top: 1rem; padding: 1rem; background: #1e293b; border: 1px solid #334155; border-radius: 8px; display: flex; gap: 0.5rem; align-items: center; }
+  .share-box input { flex: 1; margin-bottom: 0; font-size: 0.85rem; }
+  .share-box button { width: auto; padding: 0.5rem 1rem; font-size: 0.85rem; }
+  .link-id { font-family: monospace; font-size: 0.8rem; color: #a78bfa; word-break: break-all; }
+  .muted { color: #64748b; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">VeilID Guard</div>
+    <div class="tagline">Zero-leak privacy firewall & scoped credential vault for AI agents on Terminal 3 Network</div>
+  </header>
+
+  <div class="stats-grid" id="stats">
+    <div class="stat"><div class="value" id="stat-uniquedids">-</div><div class="label">Unique DIDs</div></div>
+    <div class="stat"><div class="value" id="stat-executions">-</div><div class="label">Protected Executions</div></div>
+    <div class="stat"><div class="value" id="stat-blocked">-</div><div class="label">Blocked Violations</div></div>
+    <div class="stat"><div class="value" id="stat-links">-</div><div class="label">Active Delegated Links</div></div>
+    <div class="stat"><div class="value" id="stat-creds">-</div><div class="label">Vault Credentials</div></div>
+    <div class="stat"><div class="value" id="stat-tenant">-</div><div class="label">Tenant DID</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>🔐 Register Vault Credential</h2>
+      <p class="muted">Register a credential bound to an explicit outbound domain allowlist. Secrets stay inside this process and the TEE.</p>
+      <input type="text" id="vault-label" placeholder="Label (e.g. github-pat)">
+      <input type="password" id="vault-secret" placeholder="Secret / API key (never logged)">
+      <input type="text" id="vault-allowlist" placeholder="Allowlist (comma-separated, e.g. api.github.com, api.openai.com)">
+      <button id="btn-vault">Register Credential</button>
+      <div id="vault-result"></div>
+    </div>
+
+    <div class="card">
+      <h2>🛡️ Guarded Agent Workspace</h2>
+      <p class="muted">Paste sensitive text or API keys. The LLM sees placeholders only — raw secrets never leave this process.</p>
+      <textarea id="prompt" placeholder="Enter your prompt here (e.g. 'Summarize this document with key sk-abc123...')"></textarea>
+      <input type="text" id="link-id" placeholder="Delegated Link ID (optional)">
+      <label><strong>Target Domain</strong></label>
+      <select id="domain">
+        <option value="api.openai.com">api.openai.com (allowlisted)</option>
+        <option value="api.anthropic.com">api.anthropic.com (allowlisted)</option>
+        <option value="api.github.com">api.github.com (allowlisted)</option>
+        <option value="api.evil.example">api.evil.example (blocked)</option>
+      </select>
+      <button id="btn-guard">Run Guarded Prompt</button>
+      <div id="guard-result"></div>
+    </div>
+
+    <div class="card">
+      <h2>🔗 Delegated Agent Link</h2>
+      <p class="muted">Generate a scoped invite link with expiration and call budget. Each recipient authenticates under their own unique DID.</p>
+      <label><strong>Delegate Domain</strong></label>
+      <select id="share-domain">
+        <option value="api.openai.com">api.openai.com</option>
+        <option value="api.anthropic.com">api.anthropic.com</option>
+        <option value="api.github.com">api.github.com</option>
+      </select>
+      <input type="text" id="share-cred" placeholder="Credential ID (optional)">
+      <input type="text" id="share-budget" placeholder="Call budget (default 50)">
+      <button id="btn-share">Generate Delegated Link</button>
+      <div class="share-box" id="share-result" style="display:none;">
+        <span>Share this link:</span>
+        <input type="text" id="share-url" readonly>
+        <button id="btn-copy" style="width:auto;">Copy</button>
+      </div>
+      <div class="muted" id="share-note"></div>
+    </div>
+  </div>
+</div>
+<script src="/guard.js"></script>
+</body>
+</html>

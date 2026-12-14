@@ -1,0 +1,78 @@
+# VeilID Guard
+
+Zero-leak privacy firewall and scoped credential vault for AI agents on the Terminal 3 Network (T3N).
+
+- **Live demo (Cloudflare Worker):** https://veil.nobtx-io.workers.dev/
+- **SnapDeploy bridge (T3 SDK, Node):** deployed via GitHub Actions (see `.github/workflows/deploy-snapdeploy.yml`)
+
+## Architecture
+
+```
++----------------+      +------------------+      +----------------------+
+|   User / LLM   | ---> |  Pre-LLM Sanitizer | --> |   LLM (placeholders)   |
++----------------+      +------------------+      +----------------------+
+                                              |
+                                              v
+                                      +---------------+
+                                      |   TEE Guardrail   |  (Rust → WASM)
+                                      |  - Delegated DID  |
+                                      |  - Allowlist domain |
+                                      |  - Secret inject  |
+                                      +---------------+
+                                              |
+                                              v
+                                      +---------------+
+                                      | Tenant KV Maps  |  (z::*)
+                                      +---------------+
+```
+
+## Data flow
+
+1. `T3nClient.authenticate()` returns a session `tenantDid` (never hardcoded).
+2. Prompt passes through sanitizer → raw secrets/PII replaced with `{{placeholder}}`.
+3. LLM receives placeholder-only text — zero secret leakage.
+4. TEE guardrail contract enforces delegated-DID policy + allowlisted outbound domains.
+5. Secrets resolved only inside the isolated TEE runtime for allowlisted requests.
+6. Audit receipts written to tenant KV `z::audit` for traction proof.
+
+## Public endpoints
+
+- `GET /` — Guarded Agent Workspace UI
+- `POST /vault` / `GET /vault` — register / list vault credentials (per-credential domain allowlists)
+- `POST /guard` — run a guarded agent prompt (optional delegated `linkId`)
+- `POST /share` / `GET /share/:id` — delegated agent links (TTL + call budget)
+- `GET /stats` — traction dashboard (unique DIDs, blocked/allowed executions, active links)
+
+## Quick Start (Node bridge)
+
+```bash
+cp .env.example .env
+# fill in T3_API_KEY etc.
+npm run dev
+```
+
+Open `http://localhost:3000` for the Guarded Agent Workspace.
+
+## Cloudflare Worker deployment
+
+The always-on public app (`worker/`) deploys via GitHub Actions on every push
+touching `worker/**`. One-time setup and secrets are documented in `.github/workflows/deploy-worker.yml`.
+
+## Scripts
+
+- `npm run dev` — start dev server via tsx
+- `npm run build` — compile TypeScript
+- `npm start` — run compiled output
+
+## TEE Contract
+
+Rust → WASM guardrail contract lives in `contracts/`. Build with:
+```bash
+cd contracts
+cargo build --release --target wasm32-unknown-unknown
+```
+Register via `tenant.contracts.register()` inside T3N.
+
+## Project Repository
+
+`git@github.com:jdefi/veil-guard.git`

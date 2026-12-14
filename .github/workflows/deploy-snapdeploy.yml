@@ -1,0 +1,84 @@
+name: Deploy SnapDeploy (T3 bridge)
+
+# Free-tier safety (SnapDeploy free: 5 deploys / 12h, max 10/day; failed
+# attempts count):
+# 1. Only manual (workflow_dispatch) or tag pushes trigger a deploy — ordinary
+#    commits never consume the deploy budget.
+# 2. Before triggering, we GET /api/mobile/deploy-cap and skip when
+#    remaining == 0, so a burst of manual runs can't burn failed attempts.
+# 3. Idempotency-Key = git SHA: re-runs of the same commit reuse the original
+#    deployment and consume no extra unit.
+# 4. GitHub Actions minutes: the job is two curl calls — seconds of runner time
+#    on a free public repo.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: deploy-snapdeploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check deploy cap before triggering
+        id: cap
+        env:
+          SNAPDEPLOY_API_TOKEN: ${{ secrets.SNAPDEPLOY_API_TOKEN }}
+        run: |
+          CAP=$(curl -sf -H "X-API-Key: $SNAPDEPLOY_API_TOKEN" \
+            https://snapdeploy.dev/api/mobile/deploy-cap)
+          echo "cap: $CAP"
+          REMAINING=$(echo "$CAP" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d);console.log(j.capped?0:(j.remaining??0))})")
+          echo "remaining=$REMAINING" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger SnapDeploy deploy
+        if: steps.cap.outputs.remaining != '0'
+        env:
+          SNAPDEPLOY_API_TOKEN: ${{ secrets.SNAPDEPLOY_API_TOKEN }}
+          SNAPDEPLOY_REPO: jdefi/veil-guard
+          SNAPDEPLOY_CONTAINER: ${{ secrets.SNAPDEPLOY_CONTAINER }}
+        run: |
+          if [ -n "$SNAPDEPLOY_CONTAINER" ]; then
+            # Redeploy an already-linked container (preferred path)
+            LINK_ID=$(curl -sf -H "X-API-Key: $SNAPDEPLOY_API_TOKEN" \
+              "https://snapdeploy.dev/api/mobile/bootstrap" \
+              | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d);const c=(j.containers||[]).find(c=>c.name===process.env.SNAPDEPLOY_CONTAINER||c.containerId===process.env.SNAPDEPLOY_CONTAINER);console.log(c?c.containerId:'')})")
+            if [ -n "$LINK_ID" ]; then
+              RESP=$(curl -sf -X POST \
+                "https://snapdeploy.dev/api/mobile/containers/$LINK_ID/redeploy" \
+                -H "X-API-Key: $SNAPDEPLOY_API_TOKEN" \
+                -H "Idempotency-Key: release-$GITHUB_SHA" \
+                -H "X-SnapDeploy-Client: mcp/ci" || true)
+              if [ -z "$RESP" ]; then
+                echo "redeploy endpoint unavailable; falling back to one-call deploy"
+                RESP=$(curl -sf -X POST https://snapdeploy.dev/api/mobile/deploy \
+                  -H "X-API-Key: $SNAPDEPLOY_API_TOKEN" \
+                  -H "Idempotency-Key: release-$GITHUB_SHA" \
+                  -H "X-SnapDeploy-Client: mcp/ci" \
+                  -H "Content-Type: application/json" \
+                  -d "{\"repo\":\"$SNAPDEPLOY_REPO\",\"name\":\"$SNAPDEPLOY_CONTAINER\",\"branch\":\"main\",\"size\":\"small\"}")
+              fi
+            else
+              echo "Container not found; using one-call deploy"
+              RESP=$(curl -sf -X POST https://snapdeploy.dev/api/mobile/deploy \
+                -H "X-API-Key: $SNAPDEPLOY_API_TOKEN" \
+                -H "Idempotency-Key: release-$GITHUB_SHA" \
+                -H "X-SnapDeploy-Client: mcp/ci" \
+                -H "Content-Type: application/json" \
+                -d "{\"repo\":\"$SNAPDEPLOY_REPO\",\"name\":\"$SNAPDEPLOY_CONTAINER\",\"branch\":\"main\",\"size\":\"small\"}")
+            fi
+          else
+            echo "SNAPDEPLOY_CONTAINER not set; using one-call deploy"
+            RESP=$(curl -sf -X POST https://snapdeploy.dev/api/mobile/deploy \
+              -H "X-API-Key: $SNAPDEPLOY_API_TOKEN" \
+              -H "Idempotency-Key: release-$GITHUB_SHA" \
+              -H "X-SnapDeploy-Client: mcp/ci" \
+              -H "Content-Type: application/json" \
+              -d "{\"repo\":\"$SNAPDEPLOY_REPO\",\"name\":\"veil-guard\",\"branch\":\"main\",\"size\":\"small\"}")
+          fi
+          echo "response: $RESP"
