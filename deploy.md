@@ -32,7 +32,7 @@ docker run -d -p 3000:3000 \
 ```
 
 This container is API-only (T3 bridge). The public Guarded Agent Workspace
-frontend is hosted on the Cloudflare Worker: `https://veil-guard-worker.nobtx-io.workers.dev/`.
+frontend is hosted on the Cloudflare Worker: `https://veil.nobtx-io.workers.dev/`.
 `GET /` returns bridge info pointing at that Worker URL; `GET /stats` serves the
 traction dashboard API.
 
@@ -73,7 +73,7 @@ npm start
 
 ## DoraHacks Submission
 
-For the DoraHacks submission you need a **live deployment URL**. Submit the Cloudflare Worker public app — https://veil-guard-worker.nobtx-io.workers.dev/ — which auto-deploys via GitHub Actions. The SnapDeploy container is only the Node/T3-SDK bridge backend.
+For the DoraHacks submission you need a **live deployment URL**. Submit the Cloudflare Worker public app — https://veil.nobtx-io.workers.dev/ — which auto-deploys via GitHub Actions. The SnapDeploy container is only the Node/T3-SDK bridge backend.
 
 ## TEE Contract
 

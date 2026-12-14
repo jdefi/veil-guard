@@ -2,7 +2,7 @@
 
 Zero-leak privacy firewall and scoped credential vault for AI agents on the Terminal 3 Network (T3N).
 
-- **Live demo (Cloudflare Worker):** https://veil-guard-worker.nobtx-io.workers.dev/
+- **Live demo (Cloudflare Worker):** https://veil.nobtx-io.workers.dev/
 - **SnapDeploy bridge (T3 SDK, Node):** deployed via GitHub Actions (see `.github/workflows/deploy-snapdeploy.yml`)
 
 ## Architecture
@@ -51,7 +51,7 @@ cp .env.example .env
 npm run dev
 ```
 
-The Node bridge is API-only. Open the Worker-hosted Guarded Agent Workspace at https://veil-guard-worker.nobtx-io.workers.dev/ (locally: `cd worker && npm run dev`).
+The Node bridge is API-only. Open the Worker-hosted Guarded Agent Workspace at https://veil.nobtx-io.workers.dev/ (locally: `cd worker && npm run dev`).
 
 ## Cloudflare Worker deployment
 
