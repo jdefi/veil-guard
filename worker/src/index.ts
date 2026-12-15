@@ -54,6 +54,41 @@ async function callLLM(env: Env, text: string): Promise<string | null> {
 
 const app = new Hono<{ Bindings: Env }>();
 
+// Demo video: stream the MP4 committed in the GitHub repo with the correct
+// video/mp4 type so browsers play it inline (raw.githubusercontent.com serves
+// application/octet-stream -> download). Range requests are forwarded so
+// seeking/scrubbing works. Browser visits get a minimal player page.
+const DEMO_VIDEO_URL = 'https://raw.githubusercontent.com/jdefi/veil-guard/main/demo-video.mp4';
+
+app.get('/demo-video', async (c) => {
+  const accept = c.req.header('accept') ?? '';
+  if (c.req.method === 'GET' && accept.includes('text/html') && !c.req.header('range')) {
+    return c.html(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VeilID Guard — Demo Video</title>
+<style>body{margin:0;background:#0f172a;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;gap:1rem;padding:2rem 1rem}h1{font-size:1.3rem;margin:0}a{color:#818cf8}video{width:min(1100px,100%);border-radius:12px;border:1px solid #334155;background:#000}</style>
+</head><body>
+<h1>VeilID Guard — Demo Video (2m 30s)</h1>
+<video controls autoplay playsinline preload="metadata" poster="/demo-poster.jpg">
+<source src="${DEMO_VIDEO_URL}" type="video/mp4">
+Your browser does not support HTML5 video. <a href="${DEMO_VIDEO_URL}">Download the MP4</a>.
+</video>
+<p><a href="/">← Back to the live workspace</a> · <a href="${DEMO_VIDEO_URL}">Direct MP4 (download)</a></p>
+</body></html>`);
+  }
+  const headers: Record<string, string> = {};
+  const range = c.req.header('range');
+  if (range) headers['Range'] = range;
+  const upstream = await fetch(DEMO_VIDEO_URL, { headers });
+  const out = new Headers(upstream.headers);
+  out.set('Content-Type', 'video/mp4');
+  out.set('Content-Disposition', 'inline; filename="veilid-guard-demo.mp4"');
+  out.set('Accept-Ranges', 'bytes');
+  out.set('Cache-Control', 'public, max-age=86400');
+  return new Response(upstream.body, { status: upstream.status, headers: out });
+});
+
 app.post('/vault', async (c) => {
   const body = await c.req.json<{ label?: string; secret?: string; allowlist?: string[] }>();
   if (!body.label || !body.secret) return c.json({ error: 'label_and_secret_required' }, 400);
