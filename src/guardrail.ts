@@ -36,6 +36,7 @@ export interface GuardResult {
   domain?: string;
   linkId?: string;
   credentialId?: string;
+  sanitizedPrompt?: string;
 }
 
 function randomId(len = 12): string {
@@ -73,6 +74,7 @@ export async function guardedCall(
 ): Promise<GuardResult> {
   await ensureTenantMaps();
   const { tenantDid } = await getClient();
+  const { sanitized, placeholders } = sanitize(prompt);
 
   let delegatedDid: string | null = null;
   let credentialId: string | undefined;
@@ -81,15 +83,15 @@ export async function guardedCall(
     const link = SHARE_LINKS.get(linkId);
     if (!link) {
       await writeAudit({ action: 'guard_call', result: 'blocked', reason: 'invalid_delegated_link', linkId });
-      return { allowed: false, reason: 'invalid_delegated_link', domain, linkId, tenantDid };
+      return { allowed: false, reason: 'invalid_delegated_link', domain, linkId, tenantDid, sanitizedPrompt: sanitized, redactedCount: placeholders.length };
     }
     if (Date.now() > link.expiresAt) {
       await writeAudit({ action: 'guard_call', result: 'blocked', reason: 'link_expired', linkId });
-      return { allowed: false, reason: 'link_expired', domain, linkId, tenantDid };
+      return { allowed: false, reason: 'link_expired', domain, linkId, tenantDid, sanitizedPrompt: sanitized, redactedCount: placeholders.length };
     }
     if (link.callsUsed >= link.callBudget) {
       await writeAudit({ action: 'guard_call', result: 'blocked', reason: 'call_budget_exhausted', linkId });
-      return { allowed: false, reason: 'call_budget_exhausted', domain, linkId, tenantDid };
+      return { allowed: false, reason: 'call_budget_exhausted', domain, linkId, tenantDid, sanitizedPrompt: sanitized, redactedCount: placeholders.length };
     }
     link.callsUsed += 1;
     delegatedDid = link.delegatedDid;
@@ -110,10 +112,8 @@ export async function guardedCall(
       domain,
       tenantDid: effectiveDid,
     });
-    return { allowed: false, reason: 'domain_not_allowlisted', domain, tenantDid: effectiveDid, linkId };
+    return { allowed: false, reason: 'domain_not_allowlisted', domain, tenantDid: effectiveDid, linkId, sanitizedPrompt: sanitized, redactedCount: placeholders.length };
   }
-
-  const { sanitized, placeholders } = sanitize(prompt);
 
   // LLM sees placeholders only — raw secrets never leave this process
   const llmResponse = await callLLM(sanitized);
@@ -137,6 +137,7 @@ export async function guardedCall(
     redactedCount: placeholders.length,
     domain,
     credentialId,
+    sanitizedPrompt: sanitized,
   };
 }
 

@@ -4,99 +4,268 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VeilID Guard — Zero-Leak Agent Firewall</title>
+<meta name="description" content="Zero-leak privacy firewall & scoped credential vault for AI agents on Terminal 3 Network. Secrets become {{placeholder}} before the LLM sees them; delegated DIDs, domain allowlists and audit receipts enforced in the TEE.">
+<meta name="theme-color" content="#0f172a">
+<meta property="og:title" content="VeilID Guard — Zero-Leak Agent Firewall">
+<meta property="og:description" content="Scoped credential vault + pre-LLM sanitizer for AI agents on Terminal 3 Network.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/logo.svg">
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #f1f5f9; line-height: 1.6; }
-  .container { max-width: 1000px; margin: 0 auto; padding: 2rem; }
-  header { display: flex; align-items: center; gap: 1rem; margin-bottom: 2rem; padding-bottom: 1rem; border-bottom: 1px solid #334155; }
-  .logo { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.5px; background: linear-gradient(135deg, #818cf8, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-  .tagline { color: #94a3b8; font-size: 0.9rem; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
-  @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
-  .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 1.5rem; }
-  .card h2 { font-size: 1.1rem; margin-bottom: 1rem; color: #818cf8; }
-  textarea { width: 100%; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 1rem; color: #e2e8f0; font-family: monospace; font-size: 0.9rem; resize: vertical; min-height: 140px; }
-  input[type="text"], input[type="password"], select { width: 100%; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 0.75rem; color: #e2e8f0; margin-bottom: 1rem; }
-  button { background: linear-gradient(135deg, #818cf8, #6366f1); border: none; color: white; padding: 0.75rem 1.5rem; border-radius: 8px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 0.5rem; }
-  button:hover { opacity: 0.9; }
-  button:disabled { opacity: 0.5; cursor: not-allowed; }
-  .result { margin-top: 1rem; padding: 1rem; background: #0f172a; border: 1px solid #334155; border-radius: 8px; font-family: monospace; font-size: 0.85rem; white-space: pre-wrap; word-break: break-word; }
-  .result.allowed { border-left: 4px solid #22c55e; }
-  .result.blocked { border-left: 4px solid #ef4444; }
-  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
-  .stat { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 1rem; text-align: center; }
-  .stat .value { font-size: 1.5rem; font-weight: 700; color: #818cf8; }
-  .stat .label { font-size: 0.75rem; color: #94a3b8; margin-top: 0.25rem; }
-  .share-box { margin-top: 1rem; padding: 1rem; background: #1e293b; border: 1px solid #334155; border-radius: 8px; display: flex; gap: 0.5rem; align-items: center; }
-  .share-box input { flex: 1; margin-bottom: 0; font-size: 0.85rem; }
-  .share-box button { width: auto; padding: 0.5rem 1rem; font-size: 0.85rem; }
-  .link-id { font-family: monospace; font-size: 0.8rem; color: #a78bfa; word-break: break-all; }
-  .muted { color: #64748b; font-size: 0.85rem; }
+  :root{
+    --bg:#0f172a; --panel:#1e293b; --inset:#0f172a; --line:#334155;
+    --text:#f1f5f9; --soft:#e2e8f0; --muted:#94a3b8; --faint:#7c8aa0;
+    --indigo:#818cf8; --violet:#c084fc; --brand:#6366f1;
+    --green:#22c55e; --red:#ef4444; --amber:#f59e0b;
+    --radius:12px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  [hidden]{display:none!important}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+  a{color:var(--indigo)}
+  :focus-visible{outline:2px solid var(--violet);outline-offset:2px;border-radius:6px}
+  .container{max-width:1000px;margin:0 auto;padding:2rem 1.25rem}
+  header{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem;padding-bottom:1rem;border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:.85rem;min-width:0}
+  .brand img{width:46px;height:46px;flex:none}
+  .logo{font-size:1.5rem;font-weight:700;letter-spacing:-.5px;background:linear-gradient(135deg,var(--indigo),var(--violet));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .tagline{color:var(--muted);font-size:.9rem}
+  .header-links{margin-left:auto;display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+  .pill{display:inline-flex;align-items:center;gap:.45rem;border:1px solid var(--line);background:var(--panel);color:var(--soft);border-radius:999px;padding:.32rem .8rem;font-size:.82rem;text-decoration:none}
+  .pill:hover{border-color:var(--indigo)}
+  .dot{width:.55rem;height:.55rem;border-radius:50%;background:var(--amber);flex:none}
+  .dot.ok{background:var(--green)} .dot.down{background:var(--red)}
+  .steps{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
+  .steps li{list-style:none;flex:1 1 160px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.55rem .8rem;font-size:.83rem;color:var(--muted)}
+  .steps b{color:var(--text);display:block;font-size:.88rem}
+  .banner{display:flex;gap:.6rem;align-items:flex-start;background:#2a2113;border:1px solid #6b5316;color:#fde68a;border-radius:10px;padding:.7rem 1rem;font-size:.88rem;margin-bottom:1rem}
+  .banner.info{background:#172554;border-color:#2b4a8b;color:#bfdbfe}
+  .stats-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:1rem;margin-bottom:.75rem}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:1rem;text-align:center}
+  .stat .value{font-size:1.5rem;font-weight:700;color:var(--indigo);font-variant-numeric:tabular-nums}
+  .stat.good .value{color:var(--green)} .stat.bad .value{color:var(--red)}
+  .stat .label{font-size:.75rem;color:var(--muted);margin-top:.25rem}
+  .tenant-bar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:.6rem 1rem;margin-bottom:1.5rem;font-size:.85rem}
+  .tenant-bar code{color:var(--violet);font-size:.82rem;word-break:break-all}
+  .tenant-bar .muted{margin-left:auto}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:1.5rem}
+  .card.hero{grid-column:1/-1}
+  .card h2{font-size:1.1rem;margin-bottom:.5rem;color:var(--indigo);display:flex;align-items:center;gap:.6rem}
+  .step-num{display:inline-flex;align-items:center;justify-content:center;width:1.6rem;height:1.6rem;border-radius:50%;background:linear-gradient(135deg,var(--indigo),var(--brand));color:#fff;font-size:.85rem;font-weight:700;flex:none}
+  .muted{color:var(--muted);font-size:.88rem}
+  .faint{color:var(--faint);font-size:.8rem}
+  label{display:block;font-weight:600;font-size:.88rem;margin:.85rem 0 .35rem}
+  label .opt{color:var(--muted);font-weight:400}
+  textarea{width:100%;background:var(--inset);border:1px solid var(--line);border-radius:8px;padding:1rem;color:var(--soft);font-family:monospace;font-size:.9rem;resize:vertical;min-height:120px}
+  input[type="text"],input[type="password"],input[type="number"],select{width:100%;background:var(--inset);border:1px solid var(--line);border-radius:8px;padding:.75rem;color:var(--soft);font-size:.95rem}
+  .row{display:flex;gap:.5rem}.row>*{flex:1}
+  .secret-row{display:flex;gap:.5rem}.secret-row input{flex:1}
+  button{background:linear-gradient(135deg,var(--indigo),var(--brand));border:none;color:#fff;padding:.75rem 1.5rem;border-radius:8px;font-weight:600;cursor:pointer;width:100%;margin-top:.5rem;font-size:.95rem}
+  button:hover{opacity:.92} button:disabled{opacity:.5;cursor:not-allowed}
+  button.secondary{background:var(--inset);border:1px solid var(--line);color:var(--soft);width:auto;padding:.5rem 1rem;font-size:.85rem;margin-top:0}
+  button.small{width:auto;padding:.55rem 1rem;font-size:.88rem;margin-top:0}
+  .presets{display:flex;gap:.5rem;flex-wrap:wrap;margin:.75rem 0 .25rem}
+  .preview{margin-top:.6rem;background:var(--inset);border:1px dashed var(--line);border-radius:8px;padding:.75rem 1rem;font-family:monospace;font-size:.85rem;word-break:break-word}
+  .preview .ph,.result .ph{background:#7c2d12;color:#fed7aa;border-radius:4px;padding:0 .3rem}
+  .preview .raw,.result .raw{background:#7f1d1d;color:#fecaca;border-radius:4px;padding:0 .3rem}
+  .result{margin-top:1rem;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .result[hidden]{display:none}
+  .result .badge{padding:.7rem 1rem;font-weight:700;font-family:monospace;font-size:1rem}
+  .result.allowed .badge{background:#052e16;color:#86efac}
+  .result.blocked .badge{background:#450a0a;color:#fca5a5}
+  .result.allowed{border-left:4px solid var(--green)} .result.blocked{border-left:4px solid var(--red)}
+  .result .meta{padding:.75rem 1rem;font-family:monospace;font-size:.82rem;color:var(--muted);word-break:break-all}
+  .result .pane{padding:.75rem 1rem;border-top:1px solid var(--line)}
+  .result .pane h3{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:.35rem;font-family:inherit}
+  .result .pane .body{font-family:monospace;font-size:.85rem;white-space:pre-wrap;word-break:break-word;color:var(--soft)}
+  .msg{margin-top:1rem;padding:1rem;background:var(--inset);border:1px solid var(--line);border-radius:8px;font-family:monospace;font-size:.85rem;white-space:pre-wrap;word-break:break-word}
+  .msg[hidden]{display:none}
+  .msg.ok{border-left:4px solid var(--green)} .msg.err{border-left:4px solid var(--red)}
+  .share-box{margin-top:1rem;padding:1rem;background:var(--inset);border:1px solid var(--line);border-radius:8px;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+  .share-box input{flex:1 1 220px;font-size:.85rem}
+  .link-id{font-family:monospace;font-size:.8rem;color:var(--violet);word-break:break-all}
+  .list{margin-top:1rem;display:flex;flex-direction:column;gap:.5rem}
+  .list-item{border:1px solid var(--line);border-radius:8px;padding:.6rem .9rem;font-size:.83rem;background:var(--inset);display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+  .list-item code{color:var(--violet);word-break:break-all}
+  .tag{font-size:.7rem;font-weight:700;border-radius:999px;padding:.1rem .55rem;letter-spacing:.03em}
+  .tag.allowed{background:#052e16;color:#86efac}.tag.blocked{background:#450a0a;color:#fca5a5}
+  .tag.warn{background:#451a03;color:#fdba74}.tag.neutral{background:var(--panel);color:var(--muted);border:1px solid var(--line)}
+  .audit-row .when{color:var(--faint);font-size:.78rem;margin-left:auto;white-space:nowrap}
+  .card.wide{grid-column:1/-1;margin-top:1.5rem}
+  footer{margin-top:2.5rem;padding-top:1rem;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem;display:flex;gap:1rem;flex-wrap:wrap}
+  footer nav{display:flex;gap:1rem;flex-wrap:wrap;margin-left:auto}
+  @media (max-width:900px){.stats-grid{grid-template-columns:repeat(3,1fr)}}
+  @media (max-width:768px){.grid{grid-template-columns:1fr}}
+  @media (max-width:640px){
+    .container{padding:1.25rem .9rem}
+    .stats-grid{grid-template-columns:repeat(2,1fr)}
+    .header-links{margin-left:0}
+    .tenant-bar .muted{margin-left:0}
+    .share-box{flex-direction:column;align-items:stretch}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <div class="container">
   <header>
-    <div class="logo">VeilID Guard</div>
-    <div class="tagline">Zero-leak privacy firewall & scoped credential vault for AI agents on Terminal 3 Network</div>
+    <div class="brand">
+      <img src="/logo.svg" alt="VeilID Guard shield and veiled eye logo" width="46" height="46">
+      <div>
+        <div class="logo">VeilID Guard</div>
+        <div class="tagline">Zero-leak privacy firewall &amp; scoped credential vault for AI agents on Terminal 3 Network</div>
+      </div>
+    </div>
+    <div class="header-links">
+      <span class="pill" id="api-status" role="status"><span class="dot" id="api-dot"></span><span id="api-status-text">Connecting…</span></span>
+      <a class="pill" href="https://github.com/jdefi/veil-guard" target="_blank" rel="noopener">GitHub</a>
+      <a class="pill" href="/stats" target="_blank" rel="noopener">/stats JSON</a>
+    </div>
   </header>
 
-  <div class="stats-grid" id="stats">
-    <div class="stat"><div class="value" id="stat-uniquedids">-</div><div class="label">Unique DIDs</div></div>
-    <div class="stat"><div class="value" id="stat-executions">-</div><div class="label">Protected Executions</div></div>
-    <div class="stat"><div class="value" id="stat-blocked">-</div><div class="label">Blocked Violations</div></div>
-    <div class="stat"><div class="value" id="stat-links">-</div><div class="label">Active Delegated Links</div></div>
-    <div class="stat"><div class="value" id="stat-creds">-</div><div class="label">Vault Credentials</div></div>
-    <div class="stat"><div class="value" id="stat-tenant">-</div><div class="label">Tenant DID</div></div>
-  </div>
+  <ol class="steps" aria-label="How VeilID Guard works">
+    <li><b>1 · Register secret</b>Bound to an outbound domain allowlist</li>
+    <li><b>2 · Delegate</b>Scoped link: own DID, TTL + call budget</li>
+    <li><b>3 · Sanitize</b>Raw secrets → <code>{{secret}}</code> placeholders</li>
+    <li><b>4 · Enforce in TEE</b>DID + domain allowlist checked</li>
+    <li><b>5 · Audit</b>Every allow/block leaves a receipt</li>
+  </ol>
+
+  <div class="banner" role="note"><span aria-hidden="true">⚠️</span><span><strong>Demo mode — use fake secrets only.</strong> Never paste a real API key. Credentials registered here are stored in this demo workspace's database; run a blocked-domain example to see enforcement.</span></div>
+  <div class="banner info" id="link-banner" hidden role="status"><span aria-hidden="true">🔗</span><span id="link-banner-text"></span></div>
+
+  <section aria-label="Live traction statistics">
+    <div class="stats-grid" id="stats">
+      <div class="stat"><div class="value" id="stat-uniquedids">–</div><div class="label">Unique DIDs</div></div>
+      <div class="stat good"><div class="value" id="stat-executions">–</div><div class="label">Protected Executions</div></div>
+      <div class="stat bad"><div class="value" id="stat-blocked">–</div><div class="label">Blocked Violations</div></div>
+      <div class="stat"><div class="value" id="stat-links">–</div><div class="label">Active Delegated Links</div></div>
+      <div class="stat"><div class="value" id="stat-creds">–</div><div class="label">Vault Credentials</div></div>
+    </div>
+    <div class="tenant-bar">
+      <span class="faint">Tenant DID</span>
+      <code id="tenant-did" title="">–</code>
+      <button type="button" class="secondary" id="btn-copy-tenant">Copy</button>
+      <span class="muted" id="stats-updated"></span>
+    </div>
+  </section>
 
   <div class="grid">
-    <div class="card">
-      <h2>🔐 Register Vault Credential</h2>
-      <p class="muted">Register a credential bound to an explicit outbound domain allowlist. Secrets stay inside this process and the TEE.</p>
-      <input type="text" id="vault-label" placeholder="Label (e.g. github-pat)">
-      <input type="password" id="vault-secret" placeholder="Secret / API key (never logged)">
-      <input type="text" id="vault-allowlist" placeholder="Allowlist (comma-separated, e.g. api.github.com, api.openai.com)">
-      <button id="btn-vault">Register Credential</button>
-      <div id="vault-result"></div>
-    </div>
+    <section class="card" aria-labelledby="vault-title">
+      <h2 id="vault-title"><span class="step-num" aria-hidden="true">1</span> 🔐 Register Vault Credential</h2>
+      <p class="muted">Register a credential bound to an explicit outbound domain allowlist. The real secret is resolved only inside the guardrail for allowlisted domains.</p>
+      <form id="form-vault" novalidate>
+        <label for="vault-label">Label</label>
+        <input type="text" id="vault-label" placeholder="e.g. github-pat" autocomplete="off" required>
+        <label for="vault-secret">Secret / API key <span class="opt">(never logged in audit receipts)</span></label>
+        <div class="secret-row">
+          <input type="password" id="vault-secret" placeholder="sk-… (use a fake demo key)" autocomplete="new-password" required>
+          <button type="button" class="secondary" id="btn-toggle-secret" aria-pressed="false">Show</button>
+        </div>
+        <label for="vault-allowlist">Outbound domain allowlist <span class="opt">(comma-separated; blank = defaults below)</span></label>
+        <input type="text" id="vault-allowlist" placeholder="api.github.com, api.openai.com" autocomplete="off">
+        <p class="faint">Defaults: api.openai.com, api.anthropic.com, api.github.com</p>
+        <button type="submit" id="btn-vault">Register Credential</button>
+      </form>
+      <div class="msg" id="vault-result" hidden aria-live="polite"></div>
+      <div class="list" id="vault-list" aria-label="Registered credentials"></div>
+    </section>
 
-    <div class="card">
-      <h2>🛡️ Guarded Agent Workspace</h2>
-      <p class="muted">Paste sensitive text or API keys. The LLM sees placeholders only — raw secrets never leave this process.</p>
-      <textarea id="prompt" placeholder="Enter your prompt here (e.g. 'Summarize this document with key sk-abc123...')"></textarea>
-      <input type="text" id="link-id" placeholder="Delegated Link ID (optional)">
-      <label><strong>Target Domain</strong></label>
-      <select id="domain">
-        <option value="api.openai.com">api.openai.com (allowlisted)</option>
-        <option value="api.anthropic.com">api.anthropic.com (allowlisted)</option>
-        <option value="api.github.com">api.github.com (allowlisted)</option>
-        <option value="api.evil.example">api.evil.example (blocked)</option>
-      </select>
-      <button id="btn-guard">Run Guarded Prompt</button>
-      <div id="guard-result"></div>
-    </div>
-
-    <div class="card">
-      <h2>🔗 Delegated Agent Link</h2>
+    <section class="card" aria-labelledby="share-title">
+      <h2 id="share-title"><span class="step-num" aria-hidden="true">2</span> 🔗 Delegated Agent Link</h2>
       <p class="muted">Generate a scoped invite link with expiration and call budget. Each recipient authenticates under their own unique DID.</p>
-      <label><strong>Delegate Domain</strong></label>
-      <select id="share-domain">
-        <option value="api.openai.com">api.openai.com</option>
-        <option value="api.anthropic.com">api.anthropic.com</option>
-        <option value="api.github.com">api.github.com</option>
-      </select>
-      <input type="text" id="share-cred" placeholder="Credential ID (optional)">
-      <input type="text" id="share-budget" placeholder="Call budget (default 50)">
-      <button id="btn-share">Generate Delegated Link</button>
-      <div class="share-box" id="share-result" style="display:none;">
+      <form id="form-share" novalidate>
+        <label for="share-domain">Delegate domain</label>
+        <select id="share-domain">
+          <option value="api.openai.com">api.openai.com</option>
+          <option value="api.anthropic.com">api.anthropic.com</option>
+          <option value="api.github.com">api.github.com</option>
+        </select>
+        <label for="share-cred">Credential <span class="opt">(optional — scopes this link to one vault credential)</span></label>
+        <select id="share-cred"><option value="">None — default allowlist</option></select>
+        <div class="row">
+          <div>
+            <label for="share-budget">Call budget</label>
+            <input type="number" id="share-budget" value="50" min="1" max="1000" step="1" inputmode="numeric">
+          </div>
+          <div>
+            <label for="share-ttl">Expires after</label>
+            <select id="share-ttl">
+              <option value="1">1 hour</option>
+              <option value="24" selected>24 hours</option>
+              <option value="168">7 days</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" id="btn-share">Generate Delegated Link</button>
+      </form>
+      <div class="share-box" id="share-result" hidden>
         <span>Share this link:</span>
-        <input type="text" id="share-url" readonly>
-        <button id="btn-copy" style="width:auto;">Copy</button>
+        <input type="text" id="share-url" readonly aria-label="Delegated share URL">
+        <button type="button" class="secondary" id="btn-copy">Copy</button>
+        <a class="secondary pill" id="btn-open-share" href="#" target="_blank" rel="noopener" style="text-decoration:none">Open</a>
       </div>
-      <div class="muted" id="share-note"></div>
-    </div>
+      <div class="muted" id="share-note" aria-live="polite"></div>
+      <div class="list" id="share-list" aria-label="Recent delegated links"></div>
+    </section>
+
+    <section class="card hero" id="guard-card" aria-labelledby="guard-title">
+      <h2 id="guard-title"><span class="step-num" aria-hidden="true">3</span> 🛡️ Guarded Agent Workspace</h2>
+      <p class="muted">Paste sensitive text or API keys. The LLM sees placeholders only — raw secrets never leave the guardrail. Try a preset, then press <strong>Run Guarded Prompt</strong> (or Ctrl+Enter).</p>
+      <div class="presets" role="group" aria-label="Demo presets">
+        <button type="button" class="secondary" id="btn-preset-blocked">⚔️ Load blocked attack</button>
+        <button type="button" class="secondary" id="btn-preset-allowed">✅ Load sanitized allowed call</button>
+        <button type="button" class="secondary" id="btn-clear">Clear</button>
+      </div>
+      <form id="form-guard" novalidate>
+        <label for="prompt">Prompt</label>
+        <textarea id="prompt" placeholder="Enter your prompt here (e.g. 'Summarize this document with key sk-abc123…')"></textarea>
+        <div class="preview" id="prompt-preview" aria-live="polite">LLM will see: <span class="faint">(type above — sanitized preview appears here)</span></div>
+        <p class="faint" id="preview-count"></p>
+        <div class="row">
+          <div>
+            <label for="link-id">Delegated Link ID <span class="opt">(optional)</span></label>
+            <input type="text" id="link-id" placeholder="From step 2 — or leave blank" autocomplete="off">
+          </div>
+          <div>
+            <label for="domain">Target domain</label>
+            <select id="domain">
+              <option value="api.openai.com">api.openai.com (allowlisted)</option>
+              <option value="api.anthropic.com">api.anthropic.com (allowlisted)</option>
+              <option value="api.github.com">api.github.com (allowlisted)</option>
+              <option value="api.evil.example">api.evil.example (blocked — demo)</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" id="btn-guard">Run Guarded Prompt</button>
+      </form>
+      <div class="result" id="guard-result" hidden aria-live="polite">
+        <div class="badge" id="guard-badge"></div>
+        <div class="meta" id="guard-meta"></div>
+        <div class="pane"><h3>You sent (secrets highlighted)</h3><div class="body" id="guard-before"></div></div>
+        <div class="pane"><h3>LLM saw (placeholder only)</h3><div class="body" id="guard-after"></div></div>
+        <div class="pane" id="guard-response-pane"><h3>Response</h3><div class="body" id="guard-response"></div></div>
+      </div>
+    </section>
+
+    <section class="card wide" aria-labelledby="audit-title">
+      <h2 id="audit-title">🧾 Audit Receipts <span class="faint">(live — newest first)</span></h2>
+      <p class="muted">Every guarded call is recorded against a DID. This feed is the traction proof: allowed executions, blocked violations and redactions, persisted in the workspace database.</p>
+      <div class="list" id="audit-list"><p class="faint">Loading receipts…</p></div>
+      <button type="button" class="secondary small" id="btn-refresh-audit" style="margin-top:.75rem">↻ Refresh receipts</button>
+    </section>
   </div>
+
+  <footer>
+    <span>VeilID Guard · Terminal 3 Network · <a href="/stats">/stats</a> · <a href="/audit?limit=20">/audit</a></span>
+    <nav aria-label="Project links">
+      <a href="https://github.com/jdefi/veil-guard" target="_blank" rel="noopener">Source</a>
+      <a href="https://github.com/jdefi/veil-guard/blob/main/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture</a>
+      <a href="https://github.com/jdefi/veil-guard/blob/main/contracts/guardrail.rs" target="_blank" rel="noopener">TEE contract</a>
+      <a href="https://dorahacks.io/hackathon/t3-build-scale-grant/build" target="_blank" rel="noopener">DoraHacks</a>
+    </nav>
+  </footer>
 </div>
 <script src="/guard.js"></script>
 </body>

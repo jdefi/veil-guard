@@ -39,8 +39,9 @@ Zero-leak privacy firewall and scoped credential vault for AI agents on the Term
 
 - `GET /` — Worker: Guarded Agent Workspace UI · Container bridge: info JSON pointing at the Worker frontend
 - `POST /vault` / `GET /vault` — register / list vault credentials (per-credential domain allowlists)
-- `POST /guard` — run a guarded agent prompt (optional delegated `linkId`)
-- `POST /share` / `GET /share/:id` — delegated agent links (TTL + call budget)
+- `POST /guard` — run a guarded agent prompt (optional delegated `linkId`); response includes `sanitizedPrompt` (placeholder-only text) + `redactedCount` on both allowed and blocked paths
+- `POST /share`, `GET /share` (recent links), `GET /share/:id` — delegated agent links (TTL + call budget); browsers opening `/share/:id` are redirected to the workspace with the link prefilled, API clients get JSON
+- `GET /audit` — recent audit receipts (result, reason, domain, DID, redacted count)
 - `GET /stats` — traction dashboard (unique DIDs, blocked/allowed executions, active links)
 
 ## Quick Start (Node bridge)

@@ -11,9 +11,11 @@ interface Env {
 const DEFAULT_DOMAINS = ['api.openai.com', 'api.anthropic.com', 'api.github.com'];
 
 const SECRET_PATTERNS = [
-  /sk-[A-Za-z0-9]{20,}/g,
-  /sk-ant-[A-Za-z0-9]{20,}/g,
-  /sk-or-[A-Za-z0-9]{20,}/g,
+  /sk-ant-[A-Za-z0-9_-]{10,}/g,
+  /sk-or-[A-Za-z0-9_-]{10,}/g,
+  /sk-[A-Za-z0-9_-]{16,}/g,
+  /ghp_[A-Za-z0-9_]{20,}/g,
+  /github_pat_[A-Za-z0-9_]{20,}/g,
   /eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
   /\b[A-Fa-f0-9]{32,64}\b/g,
 ];
@@ -90,7 +92,32 @@ app.post('/share', async (c) => {
   return c.json({ linkId, url: `/share/${linkId}`, expiresAt, callBudget: budget });
 });
 
+app.get('/share', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    'SELECT link_id, credential_id, domain, created_at, expires_at, call_budget, calls_used, delegated_did FROM share_links ORDER BY created_at DESC LIMIT 20'
+  ).all();
+  return c.json({
+    links: (results as any[]).map((r) => ({
+      linkId: r.link_id,
+      credentialId: r.credential_id,
+      domain: r.domain,
+      createdAt: r.created_at,
+      expiresAt: r.expires_at,
+      callBudget: r.call_budget,
+      callsUsed: r.calls_used,
+      delegatedDid: r.delegated_did,
+      expired: Date.now() > r.expires_at,
+      exhausted: r.calls_used >= r.call_budget,
+    })),
+  });
+});
+
 app.get('/share/:linkId', async (c) => {
+  const linkId = c.req.param('linkId');
+  const accept = c.req.header('accept') ?? '';
+  // Browsers opening a shared link land on the workspace with the link
+  // prefilled; API clients (Accept: application/json) keep the JSON shape.
+  if (accept.includes('text/html')) return c.redirect(`/?linkId=${encodeURIComponent(linkId)}`);
   const link = await c.env.DB.prepare('SELECT * FROM share_links WHERE link_id = ?')
     .bind(c.req.param('linkId'))
     .first<any>();
@@ -109,6 +136,9 @@ app.post('/guard', async (c) => {
   const body = await c.req.json<{ prompt?: string; domain?: string; linkId?: string }>();
   const prompt = body.prompt ?? '';
   const domain = body.domain ?? '';
+  // Sanitize up front so every response (allowed or blocked) can show the
+  // placeholder-only text the LLM would have seen — never the raw secret.
+  const { sanitized, ph } = sanitize(prompt);
   let delegatedDid: string | null = null;
   let credentialId: string | null = null;
 
@@ -116,11 +146,11 @@ app.post('/guard', async (c) => {
     const link = await c.env.DB.prepare('SELECT * FROM share_links WHERE link_id = ?')
       .bind(body.linkId)
       .first<any>();
-    if (!link) return c.json({ allowed: false, reason: 'invalid_delegated_link', linkId: body.linkId });
+    if (!link) return c.json({ allowed: false, reason: 'invalid_delegated_link', linkId: body.linkId, sanitizedPrompt: sanitized, redactedCount: ph.length });
     if (Date.now() > link.expires_at)
-      return c.json({ allowed: false, reason: 'link_expired', linkId: body.linkId });
+      return c.json({ allowed: false, reason: 'link_expired', linkId: body.linkId, sanitizedPrompt: sanitized, redactedCount: ph.length });
     if (link.calls_used >= link.call_budget)
-      return c.json({ allowed: false, reason: 'call_budget_exhausted', linkId: body.linkId });
+      return c.json({ allowed: false, reason: 'call_budget_exhausted', linkId: body.linkId, sanitizedPrompt: sanitized, redactedCount: ph.length });
     await c.env.DB.prepare('UPDATE share_links SET calls_used = calls_used + 1 WHERE link_id = ?')
       .bind(body.linkId)
       .run();
@@ -128,7 +158,7 @@ app.post('/guard', async (c) => {
     credentialId = link.credential_id;
   }
 
-  const did = delegatedDid ?? c.env.TENANT_DID;
+  const did = delegatedDid ?? c.env.TENANT_DID ?? 'did:t3n:unconfigured';
   let allowlist = DEFAULT_DOMAINS;
   if (credentialId) {
     const cred = await c.env.DB.prepare('SELECT allowlist FROM credentials WHERE id = ?')
@@ -137,13 +167,12 @@ app.post('/guard', async (c) => {
     if (cred) allowlist = JSON.parse(cred.allowlist);
   }
   if (!allowlist.includes(domain)) {
-    await c.env.DB.prepare('INSERT INTO audit (result, reason, domain, did, redacted, ts) VALUES (?,?,?,?,0,?)')
-      .bind('blocked', 'domain_not_allowlisted', domain, did, Date.now())
+    await c.env.DB.prepare('INSERT INTO audit (result, reason, domain, did, redacted, ts) VALUES (?,?,?,?,?,?)')
+      .bind('blocked', 'domain_not_allowlisted', domain, did, ph.length, Date.now())
       .run();
-    return c.json({ allowed: false, reason: 'domain_not_allowlisted', domain, tenantDid: did });
+    return c.json({ allowed: false, reason: 'domain_not_allowlisted', domain, tenantDid: did, sanitizedPrompt: sanitized, redactedCount: ph.length });
   }
 
-  const { sanitized, ph } = sanitize(prompt);
   const llm = await callLLM(c.env, sanitized);
   // Demo mode never returns raw secrets; response keeps placeholders or demo text
   const response = llm ?? `Guardrail processed (demo): ${sanitized.slice(0, 80)}...`;
@@ -152,7 +181,27 @@ app.post('/guard', async (c) => {
     .bind('allowed', null, domain, did, ph.length, Date.now())
     .run();
 
-  return c.json({ allowed: true, tenantDid: did, delegatedDid, response, redactedCount: ph.length, domain });
+  return c.json({ allowed: true, tenantDid: did, delegatedDid, response, redactedCount: ph.length, domain, sanitizedPrompt: sanitized });
+});
+
+app.get('/audit', async (c) => {
+  const limit = Math.min(Math.max(Number(c.req.query('limit') ?? 20) || 20, 1), 100);
+  const { results } = await c.env.DB.prepare(
+    'SELECT id, result, reason, domain, did, redacted, ts FROM audit ORDER BY id DESC LIMIT ?'
+  )
+    .bind(limit)
+    .all();
+  return c.json({
+    receipts: (results as any[]).map((r) => ({
+      id: r.id,
+      result: r.result,
+      reason: r.reason,
+      domain: r.domain,
+      did: r.did,
+      redacted: r.redacted,
+      ts: r.ts,
+    })),
+  });
 });
 
 app.get('/stats', async (c) => {
@@ -165,7 +214,7 @@ app.get('/stats', async (c) => {
   const creds = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM credentials').first<{ n: number }>();
   return c.json({
     uniqueDids: dids?.n || 1,
-    tenantDid: c.env.TENANT_DID,
+    tenantDid: c.env.TENANT_DID ?? 'did:t3n:unconfigured',
     executions: allowed?.n ?? 0,
     blocked: blocked?.n ?? 0,
     activeLinks: links?.n ?? 0,
