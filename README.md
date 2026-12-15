@@ -3,6 +3,7 @@
 Zero-leak privacy firewall and scoped credential vault for AI agents on the Terminal 3 Network (T3N).
 
 - **Live demo (Cloudflare Worker):** https://veil.nobtx-io.workers.dev/
+- **▶ Demo video (2m30s):** [`demo-video.mp4`](https://raw.githubusercontent.com/jdefi/veil-guard/main/demo-video.mp4) — problem → architecture → blocked/allowed live demo → audit & traction stats, with Google TTS male voiceover and burned-in subtitles
 - **SnapDeploy bridge (T3 SDK, Node):** deployed via GitHub Actions (see `.github/workflows/deploy-snapdeploy.yml`)
 
 ## Architecture
