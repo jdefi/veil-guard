@@ -28,7 +28,7 @@ Zero-leak privacy firewall and scoped credential vault for AI agents on the Term
 
 ## Data flow
 
-1. `T3nClient.authenticate()` returns a session `tenantDid` (never hardcoded).
+1. `T3nClient.authenticate()` returns a session `tenantDid` (not hardcoded in source; `T3_FALLBACK_DID` env var used only when the live handshake fails).
 2. Prompt passes through sanitizer → raw secrets/PII replaced with `{{placeholder}}`.
 3. LLM receives placeholder-only text — zero secret leakage.
 4. TEE guardrail contract enforces delegated-DID policy + allowlisted outbound domains.
