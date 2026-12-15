@@ -45,14 +45,27 @@ jobs:
           workingDirectory: worker
 
       # wrangler deploy resets Worker secrets to only those in wrangler.jsonc;
-      # re-apply dashboard-only secrets every deploy so they survive redeploys.
-      - name: Apply Worker secrets (re-apply each deploy)
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: worker
-          secret: LLM_API_KEY
+      # secrets are NOT in vars, so re-apply them every deploy.
+      # TENANT_DID is the one required Worker secret (encrypted). Its value is
+      # a public DID (already returned by /stats), so the fallback below is not
+      # a leak — it only exists so deploys never break if the GitHub secret is
+      # unset. Set GitHub secret TENANT_DID to override/manage it centrally.
+      # LLM_API_KEY is optional: unset = demo mode, never fail the deploy.
+      - name: Apply Worker secrets (TENANT_DID required, LLM_API_KEY optional)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TENANT_DID_GH: ${{ secrets.TENANT_DID }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          cd worker
+          TENANT_VALUE="${TENANT_DID_GH:-did:t3n:95fd8b8fbe7a25ba1bf5dddcccdc077516fdccb0}"
+          printf '%s' "$TENANT_VALUE" | npx wrangler secret put TENANT_DID
+          if [ -n "$LLM_API_KEY" ]; then
+            printf '%s' "$LLM_API_KEY" | npx wrangler secret put LLM_API_KEY
+          else
+            echo "LLM_API_KEY not set in GitHub secrets — Worker runs in demo mode (optional)."
+          fi
 
       - name: Apply D1 schema (idempotent)
         env:
