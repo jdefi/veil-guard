@@ -1,5 +1,52 @@
 const API = '';
 
+// Keep the SnapDeploy T3 bridge awake while a tester has this tab open.
+// Free containers sleep after 15 min idle; a periodic /health poll wakes it
+// and refreshes the idle timer for the duration of the visit.
+const CONTAINER_URL = 'https://veil-03ae2.containers.snapdeploy.app';
+const KEEP_ALIVE_MS = 2 * 60 * 1000; // 2 minutes — comfortably under 15 min sleep
+
+let keepAliveTimer = null;
+
+async function pollContainerHealth() {
+  if (document.visibilityState !== 'visible') return;
+  try {
+    const res = await fetch(`${CONTAINER_URL}/health`, { mode: 'cors' });
+    const el = document.getElementById('bridge-status-text');
+    if (el) {
+      el.textContent = res.ok ? 'online' : 'waking…';
+      el.style.color = res.ok ? '#22c55e' : '#ef4444';
+    }
+  } catch (_) {
+    const el = document.getElementById('bridge-status-text');
+    if (el) {
+      el.textContent = 'asleep';
+      el.style.color = '#94a3b8';
+    }
+  }
+}
+
+function startContainerKeepAlive() {
+  if (keepAliveTimer) return;
+  pollContainerHealth(); // immediate first attempt (also wakes a sleeping container)
+  keepAliveTimer = setInterval(pollContainerHealth, KEEP_ALIVE_MS);
+}
+
+function stopContainerKeepAlive() {
+  if (keepAliveTimer) {
+    clearInterval(keepAliveTimer);
+    keepAliveTimer = null;
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') startContainerKeepAlive();
+  else stopContainerKeepAlive();
+});
+
+// Begin keep-alive when the page loads
+startContainerKeepAlive();
+
 function secretRegex() {
   return /sk-ant-[A-Za-z0-9_-]{10,}|sk-or-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|\b[A-Fa-f0-9]{32,64}\b/g;
 }
